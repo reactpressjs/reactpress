@@ -1,6 +1,6 @@
 {
   "name": "reactpress",
-  "version": "5.0.0-beta.1",
+  "version": "5.0.0-beta.2",
   "private": true,
   "packageManager": "pnpm@9.15.9",
   "description": "ReactPress: Write with Focus. Publish with Joy. CMS, Admin, Headless API, Next.js themes, plugins, desktop — one CLI.",
