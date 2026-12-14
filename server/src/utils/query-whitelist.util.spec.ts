@@ -27,4 +27,17 @@ describe('filterByWhitelist', () => {
     expect(filterByWhitelist('page', { path: '/about' })).toEqual({ path: '/about' });
     expect(filterByWhitelist('knowledge', { summary: 's' })).toEqual({ summary: 's' });
   });
+
+  it('never allows password as a user filter key', () => {
+    expect(filterByWhitelist('user', { name: 'victim_admin', password: '$2a$10$abc' })).toEqual({
+      name: 'victim_admin',
+    });
+  });
+
+  it('filters user, search, view, and smtp entities', () => {
+    expect(filterByWhitelist('user', { name: 'alice', evil: 'x' })).toEqual({ name: 'alice' });
+    expect(filterByWhitelist('search', { keyword: 'hello', extra: 1 })).toEqual({ keyword: 'hello' });
+    expect(filterByWhitelist('view', { ip: '127.0.0.1', extra: 1 })).toEqual({ ip: '127.0.0.1' });
+    expect(filterByWhitelist('smtp', { subject: 'hi', extra: 1 })).toEqual({ subject: 'hi' });
+  });
 });

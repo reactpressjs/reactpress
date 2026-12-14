@@ -4,6 +4,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { FindOptionsWhere, Repository } from 'typeorm';
 
 import { ApiMsg } from '../../common/api-messages';
+import { filterByWhitelist } from '../../utils/query-whitelist.util';
 import { isValidUsername } from '../../utils/user.util';
 import { User } from './user.entity';
 
@@ -42,7 +43,7 @@ export class UserService {
     const query = this.userRepository.createQueryBuilder('user').orderBy('user.createAt', 'DESC');
 
     if (typeof queryParams === 'object') {
-      const { page = 1, pageSize = 12, status, ...otherParams } = queryParams;
+      const { page = 1, pageSize = 12, status } = queryParams;
 
       query.skip((+page - 1) * +pageSize);
       query.take(+pageSize);
@@ -51,11 +52,10 @@ export class UserService {
         query.andWhere('user.status=:status').setParameter('status', status);
       }
 
-      if (otherParams) {
-        Object.keys(otherParams).forEach((key) => {
-          query.andWhere(`user.${key} LIKE :${key}`).setParameter(`${key}`, `%${otherParams[key]}%`);
-        });
-      }
+      const filtered = filterByWhitelist('user', queryParams);
+      Object.keys(filtered).forEach((key) => {
+        query.andWhere(`user.${key} LIKE :${key}`).setParameter(`${key}`, `%${filtered[key]}%`);
+      });
     }
 
     return query.getManyAndCount();

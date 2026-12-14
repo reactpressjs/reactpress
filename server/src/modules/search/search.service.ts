@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 
+import { filterByWhitelist } from '../../utils/query-whitelist.util';
 import { ArticleService } from '../article/article.service';
 import { Search } from './search.entity';
 
@@ -49,15 +50,14 @@ export class SearchService {
     const query = this.searchRepository.createQueryBuilder('search').orderBy('search.updateAt', 'DESC');
 
     if (typeof queryParams === 'object') {
-      const { page = 1, pageSize = 12, ...otherParams } = queryParams;
+      const { page = 1, pageSize = 12 } = queryParams;
       query.skip((+page - 1) * +pageSize);
       query.take(+pageSize);
 
-      if (otherParams) {
-        Object.keys(otherParams).forEach((key) => {
-          query.andWhere(`search.${key} LIKE :${key}`).setParameter(`${key}`, `%${otherParams[key]}%`);
-        });
-      }
+      const filtered = filterByWhitelist('search', queryParams);
+      Object.keys(filtered).forEach((key) => {
+        query.andWhere(`search.${key} LIKE :${key}`).setParameter(`${key}`, `%${filtered[key]}%`);
+      });
     }
 
     return query.getManyAndCount();

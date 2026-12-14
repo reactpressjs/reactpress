@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 
 import { parseIp } from '../../utils/ip.util';
+import { filterByWhitelist } from '../../utils/query-whitelist.util';
 import { parseUserAgent } from '../../utils/ua.util';
 import { View } from './view.entity';
 
@@ -41,15 +42,14 @@ export class ViewService {
   async findAll(queryParams): Promise<[View[], number]> {
     const query = this.viewRepository.createQueryBuilder('view').orderBy('view.createAt', 'DESC');
     if (typeof queryParams === 'object') {
-      const { page = 1, pageSize = 12, ...otherParams } = queryParams;
+      const { page = 1, pageSize = 12 } = queryParams;
       query.skip((+page - 1) * +pageSize);
       query.take(+pageSize);
 
-      if (otherParams) {
-        Object.keys(otherParams).forEach((key) => {
-          query.andWhere(`view.${key} LIKE :${key}`).setParameter(`${key}`, `%${otherParams[key]}%`);
-        });
-      }
+      const filtered = filterByWhitelist('view', queryParams);
+      Object.keys(filtered).forEach((key) => {
+        query.andWhere(`view.${key} LIKE :${key}`).setParameter(`${key}`, `%${filtered[key]}%`);
+      });
     }
 
     return query.getManyAndCount();

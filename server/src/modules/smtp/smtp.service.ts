@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 
 import { ApiMsg } from '../../common/api-messages';
+import { filterByWhitelist } from '../../utils/query-whitelist.util';
 import { SettingService } from '../setting/setting.service';
 import { sendEmail, SmtpTransportConfig } from './mail.util';
 import { SMTP } from './smtp.entity';
@@ -96,15 +97,14 @@ export class SMTPService {
     const query = this.smtpRepository.createQueryBuilder('smtp').orderBy('smtp.createAt', 'DESC');
 
     if (typeof queryParams === 'object') {
-      const { page = 1, pageSize = 12, ...otherParams } = queryParams;
+      const { page = 1, pageSize = 12 } = queryParams;
       query.skip((+page - 1) * +pageSize);
       query.take(+pageSize);
 
-      if (otherParams) {
-        Object.keys(otherParams).forEach((key) => {
-          query.andWhere(`smtp.${key} LIKE :${key}`).setParameter(`${key}`, `%${otherParams[key]}%`);
-        });
-      }
+      const filtered = filterByWhitelist('smtp', queryParams);
+      Object.keys(filtered).forEach((key) => {
+        query.andWhere(`smtp.${key} LIKE :${key}`).setParameter(`${key}`, `%${filtered[key]}%`);
+      });
     }
 
     return query.getManyAndCount();
