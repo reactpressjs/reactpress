@@ -117,6 +117,7 @@ export const BRAND_EXPORT_MANIFEST = {
     'docs/static/img/logo.svg',
     'cli/server/public/logo.svg',
     'server/public/logo.svg',
+    'themes/hello-world/public/favicon.svg',
   ],
 
   wordmarkSvg: 'web/public/logo-wordmark.svg',
