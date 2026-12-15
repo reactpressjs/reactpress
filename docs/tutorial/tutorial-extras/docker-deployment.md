@@ -2,344 +2,158 @@
 sidebar_position: 5
 id: docker-deployment
 title: Docker 部署指南
-description: ReactPress Docker 部署 — 容器化架构、docker-compose 配置、生产环境镜像构建与运维。
+description: 使用 Docker Compose 运行 MySQL 和 nginx，并连接宿主机上的 ReactPress API 和访客站。
 keywords: [reactpress, docker, deployment, container, compose]
 ---
 
 # Docker 部署指南
 
-ReactPress 支持通过 Docker 进行容器化部署，这使得在不同环境中部署和运行 ReactPress 变得更加简单和一致。
-
 ## 🐳 Docker 架构
 
-ReactPress 的 Docker 部署采用多容器架构，包含以下服务：
-
-- **db**: MySQL 5.7 数据库服务
-- **server**: 基于 NestJS 的后端 API 服务（生产 compose 中默认运行在宿主机）
-- **theme**: 基于 Next.js 的访客主题
-- **nginx**: Nginx 反向代理服务器
+`docker-compose.prod.yml` 运行 MySQL 5.7（`db`）和 `nginx`。默认的 nginx 模板只监听 80 端口，通过 `host.docker.internal` 将请求转发到宿主机上的访客站（3001）和 API（3002）。
 
 ## 📁 目录结构
 
 ```
 reactpress/
-├── docker-compose.prod.yml  # 生产环境 Docker 编排文件
+├── cli/templates/nginx.prod.conf
+├── docker-compose.prod.yml
 ├── themes/hello-world/
-│   └── （访客主题由 runtime 安装，见主题文档）
-├── server/
-│   └── Dockerfile           # 服务端 Docker 配置
-└── nginx.conf               # Nginx 配置文件
+├── web/dist/
+└── nginx.conf
 ```
 
 ## 🚀 快速开始
 
-### 1. 环境准备
+### 1. 准备项目
 
-确保已安装 Docker 和 Docker Compose：
-
-```bash
-# 检查 Docker 版本
-docker --version
-
-# 检查 Docker Compose 版本
-docker-compose --version
-```
-
-### 2. 克隆项目
+请安装 Node.js 20 或更高版本、pnpm 9 和带有 Compose v2 的 Docker。以下示例从克隆仓库开始：
 
 ```bash
 git clone https://github.com/reactpressjs/reactpress.git
 cd reactpress
+pnpm install --frozen-lockfile
+pnpm run build:cli
+cp -n cli/templates/nginx.prod.conf nginx.conf
 ```
 
-### 3. 配置环境变量
+Compose 会挂载根目录的 `nginx.conf` 和构建产物 `web/dist`。复制命令会保留已有配置。如果更改了宿主机上的应用端口，请同步更新 `nginx.conf` 中的上游地址。
 
-在项目根目录创建 `.env` 文件：
+### 2. 配置 MySQL 和站点地址
+
+在项目根目录创建 `.env`，首次启动前请替换两个示例密码。如果使用了 `.env.example`，请将其中的 SQLite 配置替换为以下 MySQL 配置。
 
 ```env
-# 数据库配置
-DB_HOST=db
+DB_TYPE=mysql
+DB_HOST=127.0.0.1
 DB_PORT=3306
+MYSQL_ROOT_PASSWORD=replace-with-a-root-password
 DB_USER=reactpress
-DB_PASSWD=reactpress
+DB_PASSWD=replace-with-a-different-password
 DB_DATABASE=reactpress
-
-# 客户端配置
-CLIENT_SITE_URL=http://localhost:8080
-
-# 服务端配置
-SERVER_SITE_URL=http://localhost:8080
-SERVER_API_URL=http://nginx/api
+NGINX_PORT=80
+CLIENT_SITE_URL=http://localhost
+SERVER_SITE_URL=http://localhost
 ```
 
-### 4. 启动服务
+### 3. 让宿主机上的 API 连接 MySQL
+
+`db` 只能在 Compose 网络内解析。生产配置默认不发布 MySQL 端口，因此只设置 `DB_HOST` 仍然无法连接。
+
+在本地 `docker-compose.prod.yml` 的 `db` 下添加 `ports`，并按下例**替换整个** `nginx.ports` 列表，保留其他配置。这样 MySQL 只绑定到宿主机的回环地址，3000–3002 端口留给宿主机进程使用。
+
+```yaml
+services:
+  db:
+    ports:
+      - '127.0.0.1:${DB_PORT:-3306}:3306'
+  nginx:
+    ports:
+      - '${NGINX_PORT:-80}:80'
+```
+
+### 4. 构建并启动服务
+
+构建宿主机应用后，启动两个容器。等 MySQL 日志提示可以接受连接后再启动 API。
 
 ```bash
-# 使用 Docker Compose 启动所有服务
-docker-compose -f docker-compose.prod.yml up -d
-
-# 查看服务状态
-docker-compose -f docker-compose.prod.yml ps
-
-# 查看日志
-docker-compose -f docker-compose.prod.yml logs -f
+pnpm run build
+docker compose -f docker-compose.prod.yml up -d
+docker compose -f docker-compose.prod.yml ps
+docker compose -f docker-compose.prod.yml logs db
 ```
 
-访问 `http://localhost:8080` 查看应用。
+在项目根目录打开两个终端，分别启动 API 和默认访客主题：
+
+```bash
+NODE_ENV=production node server/dist/main.js
+```
+
+```bash
+NODE_ENV=production node themes/hello-world/server.js
+```
+
+访问 `http://localhost`。如果 80 端口已被占用，请在构建和启动服务前设置 `NGINX_PORT=8080`，并将两个站点地址改为 `http://localhost:8080`。
 
 ## ⚙️ 配置说明
 
 ### 环境变量
 
-| 变量名          | 默认值                | 说明           |
-| --------------- | --------------------- | -------------- |
-| DB_HOST         | db                    | 数据库主机地址 |
-| DB_PORT         | 3306                  | 数据库端口     |
-| DB_USER         | reactpress            | 数据库用户名   |
-| DB_PASSWD       | reactpress            | 数据库密码     |
-| DB_DATABASE     | reactpress            | 数据库名称     |
-| CLIENT_SITE_URL | http://localhost:8080 | 客户端站点URL  |
-| SERVER_SITE_URL | http://localhost:8080 | 服务端站点URL  |
-| SERVER_API_URL  | http://nginx/api      | API服务URL     |
+| 变量名              | 示例值           | 说明                             |
+| ------------------- | ---------------- | -------------------------------- |
+| DB_TYPE             | mysql            | 数据库驱动                       |
+| DB_HOST             | 127.0.0.1        | 宿主机上的 API 连接 MySQL 的地址 |
+| DB_PORT             | 3306             | 回环地址映射的宿主机端口         |
+| MYSQL_ROOT_PASSWORD | 自行设置         | MySQL root 密码                  |
+| DB_USER             | reactpress       | API 使用的数据库用户             |
+| DB_PASSWD           | 自行设置         | DB_USER 的密码                   |
+| DB_DATABASE         | reactpress       | 数据库名称                       |
+| NGINX_PORT          | 80               | 对外提供 HTTP 服务的端口         |
+| CLIENT_SITE_URL     | http://localhost | 访客站地址                       |
+| SERVER_SITE_URL     | http://localhost | API 对外地址                     |
 
-### 端口映射
+### 本地修改前的生产端口映射
 
-| 服务   | 容器端口 | 主机端口 | 说明                              |
-| ------ | -------- | -------- | --------------------------------- |
-| nginx  | 80       | 8080     | 反向代理入口                      |
-| server | 3002     | 3002     | 后端 API（宿主机，经 nginx 转发） |
-| theme  | 3001     | 3001     | 访客主题服务                      |
+| 服务  | 宿主机端口              | 容器端口 |
+| ----- | ----------------------- | -------- |
+| nginx | `NGINX_PORT`（默认 80） | 80       |
+| MySQL | 未发布                  | 3306     |
 
 ## 🛠️ 开发环境
 
-为了方便开发，ReactPress 还提供了开发环境的 Docker 配置，支持热重载和文件同步。
-
-### 开发环境配置
-
-创建 `docker-compose.dev.yml` 文件：
-
-```yaml
-version: '3.8'
-
-services:
-  db:
-    image: mysql:5.7
-    container_name: reactpress_db_dev
-    restart: always
-    environment:
-      MYSQL_ROOT_PASSWORD: root
-      MYSQL_DATABASE: reactpress
-      MYSQL_USER: reactpress
-      MYSQL_PASSWORD: reactpress
-    command:
-      - --character-set-server=utf8mb4
-      - --collation-server=utf8mb4_unicode_ci
-      - --default-authentication-plugin=mysql_native_password
-    volumes:
-      - db_data:/var/lib/mysql
-    ports:
-      - '3306:3306'
-    networks:
-      - reactpress-network
-
-  server:
-    build:
-      context: .
-      dockerfile: server/Dockerfile.dev
-    container_name: reactpress_server_dev
-    restart: always
-    depends_on:
-      - db
-    environment:
-      - NODE_ENV=development
-      - DB_HOST=db
-      - DB_PORT=3306
-      - DB_USER=reactpress
-      - DB_PASSWD=reactpress
-      - DB_DATABASE=reactpress
-      - SERVER_SITE_URL=http://localhost:3002
-    ports:
-      - '3002:3002'
-    volumes:
-      - .:/app
-      - /app/node_modules
-      - /app/server/node_modules
-    networks:
-      - reactpress-network
-
-  client:
-    build:
-      context: .
-      dockerfile: client/Dockerfile.dev
-    container_name: reactpress_client_dev
-    restart: always
-    depends_on:
-      - server
-    environment:
-      - NODE_ENV=development
-      - CLIENT_SITE_URL=http://localhost:3001
-      - SERVER_API_URL=http://server:3002
-    ports:
-      - '3001:3001'
-    volumes:
-      - .:/app
-      - /app/node_modules
-      - /app/client/node_modules
-    networks:
-      - reactpress-network
-
-volumes:
-  db_data:
-
-networks:
-  reactpress-network:
-    driver: bridge
-```
-
-### 启动开发环境
+开发配置默认在宿主机的所有网络接口上发布 MySQL 的 `DB_PORT` 端口。如果只需本机访问，请使用上面的回环地址映射。两个配置共用容器名和数据库卷，请先停止生产环境，再单独启动开发环境的数据库。应用仍在宿主机上运行。
 
 ```bash
-# 启动开发环境
-docker-compose -f docker-compose.dev.yml up -d
-
-# 停止开发环境
-docker-compose -f docker-compose.dev.yml down
+docker compose -f docker-compose.prod.yml down
+docker compose -f docker-compose.dev.yml up -d db
+docker compose -f docker-compose.dev.yml ps
+docker compose -f docker-compose.dev.yml logs db
 ```
 
-## 📦 镜像构建
+开发环境的健康检查使用默认的 root 密码。如果更改了密码，请同步更新健康检查。
 
-### 构建生产镜像
-
-```bash
-# 构建所有服务镜像
-docker-compose -f docker-compose.prod.yml build
-
-# 单独构建某个服务
-docker-compose -f docker-compose.prod.yml build client
-docker-compose -f docker-compose.prod.yml build server
-```
-
-### 构建开发镜像
+切回生产环境前，先停止开发数据库。
 
 ```bash
-# 构建开发镜像
-docker-compose -f docker-compose.dev.yml build
+docker compose -f docker-compose.dev.yml down
 ```
 
 ## 🔧 常用操作
 
-### 管理服务
-
 ```bash
-# 启动所有服务
-docker-compose -f docker-compose.prod.yml up -d
-
-# 停止所有服务
-docker-compose -f docker-compose.prod.yml down
-
-# 重启服务
-docker-compose -f docker-compose.prod.yml restart
-
-# 查看服务状态
-docker-compose -f docker-compose.prod.yml ps
-
-# 查看服务日志
-docker-compose -f docker-compose.prod.yml logs -f
+docker compose -f docker-compose.prod.yml logs -f nginx
+docker compose -f docker-compose.prod.yml exec db mysql -u reactpress -p reactpress
+docker compose -f docker-compose.prod.yml restart nginx
 ```
 
-### 数据库操作
-
-```bash
-# 进入数据库容器
-docker exec -it reactpress_db mysql -u reactpress -p reactpress
-
-# 备份数据库
-docker exec reactpress_db mysqldump -u reactpress -p reactpress reactpress > backup.sql
-
-# 恢复数据库
-docker exec -i reactpress_db mysql -u reactpress -p reactpress reactpress < backup.sql
-```
-
-### 应用管理
-
-```bash
-# 进入服务端容器
-docker exec -it reactpress_server sh
-
-# 进入客户端容器
-docker exec -it reactpress_client sh
-```
+备份数据库时，在 `db` 容器中使用 `mysqldump` 导出数据，将备份保存在容器外。恢复时使用 `mysql` 客户端导入备份。运行 `docker compose -f docker-compose.prod.yml down` 可以停止服务并保留数据库卷。
 
 ## 🚨 故障排除
 
-### 常见问题
-
-1. **端口冲突**
-
-   ```
-   ERROR: for reactpress_db  Cannot start service db: driver failed programming external connectivity on endpoint reactpress_db: Error starting userland proxy: listen tcp 0.0.0.0:3306: bind: address already in use
-   ```
-
-   解决方案：修改 docker-compose 文件中的端口映射，或停止占用端口的进程。
-
-2. **数据库连接失败**
-
-   ```
-   Error: connect ECONNREFUSED 127.0.0.1:3306
-   ```
-
-   解决方案：检查数据库服务是否正常启动，确认环境变量配置正确。
-
-3. **权限问题**
-   ```
-   Error: EACCES: permission denied
-   ```
-   解决方案：检查容器内文件权限，确保应用有足够权限访问所需文件。
-
-### 日志查看
-
-```bash
-# 查看所有服务日志
-docker-compose -f docker-compose.prod.yml logs
-
-# 查看特定服务日志
-docker-compose -f docker-compose.prod.yml logs server
-
-# 实时查看日志
-docker-compose -f docker-compose.prod.yml logs -f
-```
-
-## 📈 性能优化
-
-### 资源限制
-
-在 docker-compose 文件中可以为容器设置资源限制：
-
-```yaml
-server:
-  # ... 其他配置
-  deploy:
-    resources:
-      limits:
-        cpus: '0.5'
-        memory: 512M
-      reservations:
-        cpus: '0.25'
-        memory: 256M
-```
-
-### 数据库优化
-
-```yaml
-db:
-  # ... 其他配置
-  command:
-    - --character-set-server=utf8mb4
-    - --collation-server=utf8mb4_unicode_ci
-    - --innodb-buffer-pool-size=256M
-    - --innodb-log-file-size=64M
-    - --max-connections=200
-```
+- **连接被拒绝**：运行 `docker compose -f docker-compose.prod.yml port db 3306`，本地示例应返回 `127.0.0.1:3306`。如果端口被占用，请修改 `DB_PORT`，重新执行 `up -d` 并重启 API。
+- **身份验证失败**：MySQL 仅在数据卷为空时使用初始化凭据。如果已有数据，请使用数据库中已配置的用户名和密码。
+- **502 Bad Gateway**：确认宿主机上的两个进程已启动，并且 nginx 能通过 `nginx.conf` 中配置的端口访问它们。
+- **权限问题**：确认 nginx 有权限读取 `nginx.conf` 和 `web/dist`。
 
 ## 🔒 安全建议
 
@@ -347,19 +161,3 @@ db:
 2. **网络隔离**：使用 Docker 网络隔离，避免不必要的端口暴露
 3. **定期更新**：定期更新基础镜像和依赖包
 4. **最小权限原则**：使用非 root 用户运行应用
-
-## 🔄 持续集成/部署
-
-可以将 Docker 部署集成到 CI/CD 流程中：
-
-```bash
-# 构建并推送镜像
-docker-compose -f docker-compose.prod.yml build
-docker-compose -f docker-compose.prod.yml push
-
-# 部署到远程服务器
-docker-compose -f docker-compose.prod.yml pull
-docker-compose -f docker-compose.prod.yml up -d
-```
-
-通过 Docker 部署，ReactPress 可以在任何支持 Docker 的平台上快速部署和运行，大大简化了部署流程并提高了环境一致性。
