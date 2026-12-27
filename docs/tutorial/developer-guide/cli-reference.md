@@ -11,7 +11,7 @@ ReactPress 有两套命令界面：**全局 CLI**（终端用户）与 **Monorep
 
 ## 全局 CLI（@reactpressjs/reactpress）
 
-4.0 面向终端用户精简为以下命令；`dev`、`theme`、`plugin` 等旧命令已移除，请使用 Admin 或 Monorepo 脚本。
+5.0 面向终端用户精简为以下命令；`dev`、`theme`、`plugin` 等旧命令已移除，请使用 Admin 或 Monorepo 脚本。
 
 ### `reactpress init [directory]`
 
@@ -53,6 +53,46 @@ reactpress init
 ### `reactpress stop [directory]`
 
 停止当前项目的 API 与主题进程。
+
+### `reactpress content`
+
+通过运行中的 ReactPress API 创建密钥、发布文章或上传媒体。以下示例使用占位 API 地址 `https://cms.example/api`。请替换为站点的 API 基础地址（包含 API 前缀）。也可以在当前环境中设置 `REACTPRESS_API_URL` 代替 `--api-url`。
+
+#### `reactpress content key`
+
+使用管理员账号创建 API 密钥。必须传入 `--create`。`--name <name>` 默认为 `agent`，`--scopes <scopes>` 默认为 `read,write`。管理员凭据可通过 `REACTPRESS_ADMIN_USER` 和 `REACTPRESS_ADMIN_PASSWORD` 环境变量或 `--username` 和 `--password` 传入。
+
+```bash
+reactpress content key --create --save --api-url https://cms.example/api
+```
+
+命令会显示新密钥。`--save` 将密钥和 API 地址写入当前项目的 `.env`。请妥善保管密钥和 `.env`。如果目标 API 地址与项目默认地址不同，后续命令仍需通过 `--api-url` 或 `REACTPRESS_API_URL` 环境变量指定地址。
+
+文章和媒体命令可使用有 `write` 权限的 API 密钥，通过 `--api-key <key>`、`REACTPRESS_API_KEY` 环境变量或当前项目的 `.env` 提供。也可以通过 `REACTPRESS_TOKEN` 环境变量提供管理员令牌。
+
+#### `reactpress content article create`
+
+通过 `--file <path>` 指定本地 Markdown 文件。文件的 front matter 必须包含 `title`，并且正文不能为空。默认创建草稿并返回文章 ID；加上 `--publish` 可立即发布。
+
+```bash
+reactpress content article create --file ./example-post.md --api-url https://cms.example/api
+```
+
+#### `reactpress content article publish`
+
+通过 `--id <id>` 发布已有文章。将示例中的 `example-article-id` 替换为创建时返回的文章 ID。
+
+```bash
+reactpress content article publish --id example-article-id --api-url https://cms.example/api
+```
+
+#### `reactpress content media`
+
+上传本地媒体文件。必须传入 `--upload` 和 `--file <path>`。
+
+```bash
+reactpress content media --upload --file ./example-image.png --api-url https://cms.example/api
+```
 
 ### 帮助与版本
 
@@ -102,7 +142,7 @@ reactpress --version
 
 ## 已废弃命令
 
-以下命令在 4.0 全局 CLI 中会报错并提示使用 `init`：
+以下命令在 5.0 全局 CLI 中会报错并提示使用 `init`：
 
 `start` · `dev` · `docker` · `nginx` · `server` · `build` · `status` · `publish` · `theme` · `plugin` · `db` · `desktop` · `client`
 
