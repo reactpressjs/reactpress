@@ -11,7 +11,7 @@ ReactPress has two command surfaces: the **global CLI** (end users) and **Monore
 
 ## Global CLI (`@reactpressjs/reactpress`)
 
-4.0 streamlines end-user commands; legacy commands such as `dev`, `theme`, and `plugin` are removed — use Admin or Monorepo scripts instead.
+5.0 streamlines end-user commands; legacy commands such as `dev`, `theme`, and `plugin` are removed — use Admin or Monorepo scripts instead.
 
 ### `reactpress init [directory]`
 
@@ -53,6 +53,46 @@ Alias: `reactpress doctor logs`.
 ### `reactpress stop [directory]`
 
 Stop API and theme processes for the current project.
+
+### `reactpress content`
+
+Use a running ReactPress API to create keys, publish articles, or upload media. The examples below use `https://cms.example/api` as a placeholder. Replace it with your site’s API base URL, including the API prefix. You can set `REACTPRESS_API_URL` in the environment in place of `--api-url`.
+
+#### `reactpress content key`
+
+Create an API key using an administrator account. Pass `--create` to create the key. `--name <name>` defaults to `agent`, and `--scopes <scopes>` defaults to `read,write`. Supply admin credentials with the `REACTPRESS_ADMIN_USER` and `REACTPRESS_ADMIN_PASSWORD` environment variables or with `--username` and `--password`.
+
+```bash
+reactpress content key --create --save --api-url https://cms.example/api
+```
+
+The command displays the new key. `--save` writes the key and API URL to the current project’s `.env`. Keep the key and `.env` private. If the target API URL differs from the project default, specify it for later commands with `--api-url` or the `REACTPRESS_API_URL` environment variable.
+
+For article and media commands, supply an API key with `write` scope using `--api-key <key>`, the `REACTPRESS_API_KEY` environment variable, or the current project’s `.env`. You can also supply an admin token through the `REACTPRESS_TOKEN` environment variable.
+
+#### `reactpress content article create`
+
+Use `--file <path>` to specify a local Markdown file with a `title` in its front matter and a non-empty body. The command creates a draft by default and returns the article ID. Add `--publish` to publish immediately.
+
+```bash
+reactpress content article create --file ./example-post.md --api-url https://cms.example/api
+```
+
+#### `reactpress content article publish`
+
+Publish an existing article with `--id <id>`. Replace `example-article-id` with the ID returned when you created the article.
+
+```bash
+reactpress content article publish --id example-article-id --api-url https://cms.example/api
+```
+
+#### `reactpress content media`
+
+Upload a local media file. Both `--upload` and `--file <path>` are required.
+
+```bash
+reactpress content media --upload --file ./example-image.png --api-url https://cms.example/api
+```
 
 ### Help and version
 
@@ -102,7 +142,7 @@ Full list: [Configuration](../tutorial-extras/config-intro.md) and [Glossary](..
 
 ## Deprecated commands
 
-These fail in 4.0 global CLI with a hint to use `init`:
+These fail in 5.0 global CLI with a hint to use `init`:
 
 `start` · `dev` · `docker` · `nginx` · `server` · `build` · `status` · `publish` · `theme` · `plugin` · `db` · `desktop` · `client`
 
