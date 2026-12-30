@@ -2,6 +2,9 @@ import { DataSource } from 'typeorm';
 
 import { HealthController } from './health.controller';
 
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const { version: packageVersion } = require('../../../package.json') as { version: string };
+
 describe('HealthController', () => {
   let controller: HealthController;
   let dataSource: { query: jest.Mock };
@@ -17,7 +20,7 @@ describe('HealthController', () => {
 
     expect(result.status).toBe('ok');
     expect(result.database).toBe('up');
-    expect(result.version).toBe('5.0.0');
+    expect(result.version).toBe(packageVersion);
     expect(result.timestamp).toMatch(/^\d{4}-\d{2}-\d{2}T/);
     expect(dataSource.query).toHaveBeenCalledWith('SELECT 1');
   });
@@ -28,6 +31,6 @@ describe('HealthController', () => {
 
     expect(result.status).toBe('degraded');
     expect(result.database).toBe('down');
-    expect(result.version).toBe('5.0.0');
+    expect(result.version).toBe(packageVersion);
   });
 });
